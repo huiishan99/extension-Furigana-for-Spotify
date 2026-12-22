@@ -165,7 +165,10 @@ function Invoke-FuriganaUpdate {
     }
 
     $extractRoot = Join-Path $resolvedTempRoot "extracted"
-    Expand-Archive -LiteralPath $archivePath -DestinationPath $extractRoot
+    # Some Windows PowerShell archive modules call a three-argument overload
+    # unavailable on .NET Framework. Extract into a fresh directory without overwrite.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractRoot)
     $installScript = Join-Path $extractRoot "install.ps1"
     $manifestPath = Join-Path $extractRoot "spotify-furigana\manifest.json"
     $versionPath = Join-Path $extractRoot "spotify-furigana\version.txt"
