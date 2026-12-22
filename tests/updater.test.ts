@@ -248,7 +248,12 @@ describe("release auto-updaters", () => {
       "https://github.com/huiishan99/extension-Furigana-for-Spotify/releases/latest",
     );
     expect(windowsLauncher).toContain("[System.Security.Cryptography.SHA256]::Create()");
-    expect(windowsLauncher).toContain("Expand-Archive");
+    const extraction =
+      "[System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractRoot)";
+    expect(windowsLauncher).toContain(extraction);
+    const checksumGuard = windowsLauncher.indexOf("if ($actualHash -ne $expectedHash)");
+    expect(checksumGuard).toBeGreaterThan(-1);
+    expect(windowsLauncher.indexOf(extraction)).toBeGreaterThan(checksumGuard);
     expect(windowsLauncher).toContain("-NoLaunch");
     expect(windowsLauncher).toContain("continuing with the installed version");
     expect(macLauncher).toContain(
