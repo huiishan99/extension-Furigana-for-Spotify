@@ -81,6 +81,8 @@ async function runWindowsUpdateScenario(mode: "valid" | "checksum-failure" | "of
       [
         "[CmdletBinding()]",
         "param([switch]$NoLaunch)",
+        "$ErrorActionPreference = 'Stop'",
+        "Write-Output 'Mock installer entered'",
         "if (-not $NoLaunch) { exit 20 }",
         "[System.IO.File]::WriteAllText($env:UPDATE_INSTALL_MARKER, 'no-launch')",
         "",
@@ -191,7 +193,9 @@ async function runWindowsUpdateScenario(mode: "valid" | "checksum-failure" | "of
     let installRan = true;
     try {
       await access(installMarker);
-    } catch {
+    } catch (error) {
+      // Surface permission errors separately from a missing marker.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       installRan = false;
     }
     const spicetifyLog = await readFile(spicetifyLogPath, "utf8");
@@ -199,6 +203,17 @@ async function runWindowsUpdateScenario(mode: "valid" | "checksum-failure" | "of
       resolve(fakeLocalAppData, "Furigana for Spotify", "update.log"),
       "utf8",
     );
+    // Preserve the launcher failure before removing the temporary directory.
+    if (mode === "valid" && !installRan) {
+      throw new Error(
+        [
+          "Missing install marker",
+          `update.log: ${updateLog}`,
+          `stdout: ${result.stdout}`,
+          `stderr: ${result.stderr}`,
+        ].join("\n"),
+      );
+    }
     const spicetifyWorkingDirectoryFromLog = spicetifyLog.match(/^cwd=(.+) args=auto\r?$/m)?.[1];
     if (!spicetifyWorkingDirectoryFromLog) {
       throw new Error(`Could not read the Spicetify working directory: ${spicetifyLog}`);
@@ -233,7 +248,12 @@ describe("release auto-updaters", () => {
       "https://github.com/huiishan99/extension-Furigana-for-Spotify/releases/latest",
     );
     expect(windowsLauncher).toContain("[System.Security.Cryptography.SHA256]::Create()");
-    expect(windowsLauncher).toContain("Expand-Archive");
+    const extraction =
+      "[System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractRoot)";
+    expect(windowsLauncher).toContain(extraction);
+    const checksumGuard = windowsLauncher.indexOf("if ($actualHash -ne $expectedHash)");
+    expect(checksumGuard).toBeGreaterThan(-1);
+    expect(windowsLauncher.indexOf(extraction)).toBeGreaterThan(checksumGuard);
     expect(windowsLauncher).toContain("-NoLaunch");
     expect(windowsLauncher).toContain("continuing with the installed version");
     expect(macLauncher).toContain(
